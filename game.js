@@ -64,7 +64,8 @@ let saved = {
     campeao: "Ninguém",
     musica_ativa: true,
     efeitos_ativos: true,
-    ultimo_nome: ""
+    ultimo_nome: "",
+    jogadores: []
 };
 
 try {
@@ -86,6 +87,109 @@ function save() {
 }
 
 // =========================
+// SISTEMA DE JOGADORES
+// =========================
+
+if (!Array.isArray(saved.jogadores)) {
+    saved.jogadores = [];
+}
+
+// Recupera o recordista antigo para não perder
+// o recorde que já estava salvo.
+
+if (
+    saved.campeao &&
+    saved.campeao !== "Ninguém"
+) {
+    const existe = saved.jogadores.some(
+        jogador =>
+            jogador.nome.toLowerCase() ===
+            saved.campeao.toLowerCase()
+    );
+
+    if (!existe) {
+        saved.jogadores.push({
+            nome: saved.campeao,
+            recorde: saved.recorde || 0
+        });
+    }
+}
+
+function encontrarJogador(nome) {
+
+    const busca = nome.trim().toLowerCase();
+
+    return saved.jogadores.find(
+        jogador =>
+            jogador.nome.toLowerCase() === busca
+    );
+}
+
+function cadastrarJogador(nome) {
+
+    nome = nome.trim();
+
+    if (!nome) return null;
+
+    let jogador = encontrarJogador(nome);
+
+    if (!jogador) {
+
+        jogador = {
+            nome: nome,
+            recorde: 0
+        };
+
+        saved.jogadores.push(jogador);
+    }
+
+    return jogador;
+}
+
+function atualizarRecordista() {
+
+    const ranking = [...saved.jogadores].sort(
+        (a, b) => b.recorde - a.recorde
+    );
+
+    if (ranking.length === 0) {
+
+        saved.campeao = "Ninguém";
+        saved.recorde = 0;
+
+        return;
+    }
+
+    saved.campeao = ranking[0].nome;
+    saved.recorde = ranking[0].recorde;
+}
+
+function salvarPontuacao(pontos) {
+
+    const jogador = cadastrarJogador(name);
+
+    if (!jogador) return false;
+
+    let novoRecorde = false;
+
+    if (pontos > jogador.recorde) {
+
+        jogador.recorde = pontos;
+        novoRecorde = true;
+    }
+
+    atualizarRecordista();
+
+    saved.ultimo_nome = jogador.nome;
+
+    save();
+
+    atualizarSeletor();
+
+    return novoRecorde;
+}
+
+// =========================
 // NOME AUTOMÁTICO
 // =========================
 
@@ -102,10 +206,6 @@ input.addEventListener("input", () => {
 
     name = input.value;
 
-    saved.ultimo_nome = name.trim();
-
-    save();
-
     menuDirty = true;
 });
 
@@ -115,6 +215,102 @@ input.addEventListener("blur", () => {
 
     menuDirty = true;
 });
+
+// =========================
+// SELETOR DE JOGADORES
+// =========================
+
+// A caixinha do recordista abre a lista
+// de jogadores salvos.
+
+const seletor = document.createElement("select");
+
+seletor.id = "seletor-jogadores";
+
+seletor.setAttribute(
+    "aria-label",
+    "Selecionar jogador salvo"
+);
+
+Object.assign(seletor.style, {
+
+    position: "absolute",
+    opacity: "0",
+    cursor: "pointer",
+    zIndex: "5",
+    border: "none",
+    fontSize: "16px",
+    background: "transparent",
+    display: "none"
+});
+
+input.parentElement.appendChild(seletor);
+
+function atualizarSeletor() {
+
+    seletor.innerHTML = "";
+
+    const placeholder = document.createElement("option");
+
+    placeholder.value = "";
+    placeholder.textContent = "Selecionar jogador";
+
+    seletor.appendChild(placeholder);
+
+    const ranking = [...saved.jogadores].sort(
+        (a, b) => b.recorde - a.recorde
+    );
+
+    for (const jogador of ranking) {
+
+        const option = document.createElement("option");
+
+        option.value = jogador.nome;
+
+        option.textContent =
+            jogador.nome + " - " +
+            jogador.recorde + " pts";
+
+        seletor.appendChild(option);
+    }
+
+    seletor.value = "";
+
+    seletor.style.display =
+        state === "menu" && ranking.length > 0
+            ? "block"
+            : "none";
+}
+
+seletor.addEventListener("change", () => {
+
+    const jogador = encontrarJogador(
+        seletor.value
+    );
+
+    if (!jogador) return;
+
+    name = jogador.nome;
+
+    input.value = name;
+
+    saved.ultimo_nome = name;
+
+    save();
+
+    seletor.value = "";
+
+    menuDirty = true;
+});
+
+function posicionarSeletor() {
+
+    seletor.style.left = (40 * scale) + "px";
+    seletor.style.top = (590 * scale) + "px";
+
+    seletor.style.width = (400 * scale) + "px";
+    seletor.style.height = (95 * scale) + "px";
+}
 
 // =========================
 // IMAGENS
@@ -179,8 +375,7 @@ for (const n of [
 }
 
 // =========================
-// CACHE GRÁFICO UNIVERSAL
-// COMPUTADOR E CELULAR
+// CACHE GRÁFICO
 // =========================
 
 function image(n, x, y, w, h) {
@@ -193,7 +388,10 @@ function image(n, x, y, w, h) {
 
     if (n === "fundo" && backgroundCache) {
 
-        ctx.drawImage(backgroundCache, x, y, w, h);
+        ctx.drawImage(
+            backgroundCache,
+            x, y, w, h
+        );
 
         return;
     }
@@ -314,8 +512,11 @@ function sound(n) {
                 } catch {}
             }
 
-            const source = audioContext.createBufferSource();
-            const gain = audioContext.createGain();
+            const source =
+                audioContext.createBufferSource();
+
+            const gain =
+                audioContext.createGain();
 
             source.buffer = soundBuffers[n];
 
@@ -342,6 +543,7 @@ function sound(n) {
     const a = audio[n];
 
     a.currentTime = 0;
+
     a.play().catch(() => {});
 }
 
@@ -509,7 +711,7 @@ function unlock() {
 }
 
 // =========================
-// RESOLUÇÃO UNIVERSAL
+// RESOLUÇÃO
 // =========================
 
 function resize() {
@@ -517,9 +719,6 @@ function resize() {
     const bounds = canvas.getBoundingClientRect();
 
     if (!bounds.width || !bounds.height) return;
-
-    // Resolução interna fixa para todos os dispositivos.
-    // Evita processamento gráfico excessivo.
 
     if (canvas.width !== W || canvas.height !== H) {
 
@@ -535,6 +734,7 @@ function resize() {
     ctx.imageSmoothingQuality = "low";
 
     positionInput();
+    posicionarSeletor();
 
     menuDirty = true;
 }
@@ -555,6 +755,7 @@ function positionInput() {
 
     input.style.left = (r.x * scale) + "px";
     input.style.top = (r.y * scale) + "px";
+
     input.style.width = (r.w * scale) + "px";
     input.style.height = (r.h * scale) + "px";
 
@@ -576,6 +777,7 @@ if (typeof ResizeObserver !== "undefined") {
 }
 
 resize();
+atualizarSeletor();
 
 // =========================
 // DESENHO
@@ -622,6 +824,7 @@ function text(
 ) {
 
     ctx.font = `bold ${size}px Arial, sans-serif`;
+
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
 
@@ -629,6 +832,7 @@ function text(
 
         ctx.strokeStyle = blue;
         ctx.lineWidth = 4;
+
         ctx.strokeText(t, x, y);
     }
 
@@ -692,8 +896,13 @@ function button(
             0, y, 0, y + h * 0.55
         );
 
-        glow.addColorStop(0, "rgba(255,255,255,0.38)");
-        glow.addColorStop(1, "rgba(255,255,255,0)");
+        glow.addColorStop(
+            0, "rgba(255,255,255,0.38)"
+        );
+
+        glow.addColorStop(
+            1, "rgba(255,255,255,0)"
+        );
 
         ctx.fillStyle = glow;
         ctx.fillRect(x, y, w, h * 0.55);
@@ -775,10 +984,8 @@ function button(
             ctx.lineWidth = 3;
 
             ctx.beginPath();
-
             ctx.moveTo(-12, 12);
             ctx.lineTo(12, -12);
-
             ctx.stroke();
         }
 
@@ -892,12 +1099,20 @@ function start() {
         return;
     }
 
-    saved.ultimo_nome = name.trim();
+    const jogador = cadastrarJogador(name);
 
+    name = jogador.nome;
+    input.value = name;
+
+    saved.ultimo_nome = name;
+
+    atualizarRecordista();
     save();
 
     input.blur();
     input.style.display = "none";
+
+    seletor.style.display = "none";
 
     particles = [];
     collisionTime = 0;
@@ -939,15 +1154,9 @@ function end() {
 
     explosion(108, game.y);
 
-    if (game.score > saved.recorde) {
+    // Salva o recorde individual do jogador.
 
-        saved.recorde = game.score;
-        saved.campeao = name.trim();
-
-        game.record = true;
-
-        save();
-    }
+    game.record = salvarPontuacao(game.score);
 }
 
 function menu() {
@@ -961,6 +1170,8 @@ function menu() {
     last = 0;
 
     menuDirty = true;
+
+    atualizarSeletor();
 
     music();
 }
@@ -1006,7 +1217,6 @@ function update() {
     if (g.y < 33 || g.y > H - 33) {
 
         end();
-
         return;
     }
 
@@ -1026,11 +1236,8 @@ function update() {
         if (collisionX && collisionY) {
 
             end();
-
             return;
         }
-
-        // Pontuação pela extremidade direita.
 
         const direitaAviao = 108 + 36;
         const direitaNuvem = c.x + 132;
@@ -1057,6 +1264,7 @@ function update() {
         g.clouds.length === 0 ||
         g.clouds[g.clouds.length - 1].x <= W - 340
     ) {
+
         g.clouds.push(cloud());
     }
 
@@ -1064,6 +1272,7 @@ function update() {
         g.clouds.length > 0 &&
         g.clouds[0].x <= -132
     ) {
+
         g.clouds.shift();
     }
 }
@@ -1192,19 +1401,30 @@ function drawMenu(t) {
         20, white, true
     );
 
+    // Caixinha clicável de jogadores.
+
     panel(c - 200, 590, 400, 95);
 
     text(
         "RECORDISTA",
-        c, 615,
+        c, 613,
         24, yellow
     );
 
     text(
         `${saved.campeao} - ${saved.recorde} pts`,
-        c, 655,
-        30
+        c, 649,
+        28
     );
+
+    if (saved.jogadores.length > 0) {
+
+        text(
+            "Selecionar jogador ▼",
+            c, 673,
+            14, white
+        );
+    }
 }
 
 // =========================
@@ -1260,8 +1480,10 @@ function drawOverlay() {
             30
         );
 
+        const jogador = encontrarJogador(name);
+
         text(
-            "Recorde: " + saved.recorde,
+            "Seu recorde: " + (jogador?.recorde || 0),
             c, 330,
             30, yellow
         );
@@ -1269,7 +1491,7 @@ function drawOverlay() {
         if (game.record) {
 
             text(
-                "NOVO RECORDE!",
+                "NOVO RECORDE PESSOAL!",
                 c, 375,
                 24, yellow, true
             );
@@ -1447,7 +1669,6 @@ canvas.addEventListener("pointerdown", e => {
         }
 
         save();
-
         return;
     }
 
@@ -1480,6 +1701,8 @@ canvas.addEventListener("pointerdown", e => {
 
             input.style.display = "block";
             input.focus();
+
+            input.select();
         }
     }
 
@@ -1491,11 +1714,17 @@ canvas.addEventListener("pointerdown", e => {
 
 window.addEventListener("keydown", e => {
 
+    if (document.activeElement === seletor) {
+        return;
+    }
+
     if (document.activeElement === input) {
 
         if (e.key === "Enter") {
 
             e.preventDefault();
+
+            unlock();
 
             input.blur();
             start();
@@ -1576,7 +1805,6 @@ window.addEventListener("blur", () => {
 
 // =========================
 // LOOP PRINCIPAL
-// COMPUTADOR E CELULAR
 // =========================
 
 function frame(t) {
@@ -1609,16 +1837,12 @@ function frame(t) {
 
     last = t;
 
-    // Atualização independente da música.
-
     if (t - lastMusicUpdate >= 50) {
 
         updateMusic();
 
         lastMusicUpdate = t;
     }
-
-    // Física fixa.
 
     if (state === "play") {
 
@@ -1647,8 +1871,6 @@ function frame(t) {
         acc = 0;
     }
 
-    // Animação da colisão.
-
     if (state === "collision") {
 
         collisionTime -= dt;
@@ -1667,15 +1889,10 @@ function frame(t) {
         }
     }
 
-    // Interpolação.
-
     const alpha = Math.max(
         0,
         Math.min(1, acc / STEP)
     );
-
-    // Durante pausa e Game Over, não redesenha
-    // a tela desnecessariamente.
 
     if (state === "pause" || state === "over") {
 
