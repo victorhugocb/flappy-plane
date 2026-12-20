@@ -49,6 +49,12 @@ let lastMusicUpdate = 0;
 let resizePending = false;
 let menuDirty = true;
 
+let audioContext = null;
+let audioReady = false;
+
+const soundBuffers = {};
+const soundSources = {};
+
 // =========================
 // DADOS SALVOS
 // =========================
@@ -105,7 +111,7 @@ for (const n of [
 }
 
 // =========================
-// ÁUDIOS
+// ÁUDIO DE BAIXA LATÊNCIA
 // =========================
 
 const audio = {};
@@ -121,6 +127,117 @@ for (const n of ["ponto", "colisao"]) {
 
 audio.ponto.volume = 0.65;
 audio.colisao.volume = 0.85;
+
+const soundVolumes = {
+    ponto: 0.65,
+    colisao: 0.85
+};
+
+async function prepareSounds() {
+    try {
+        const AudioContextClass =
+            window.AudioContext ||
+            window.webkitAudioContext;
+
+        if (!AudioContextClass) return;
+
+        audioContext = new AudioContextClass({
+            latencyHint: "interactive"
+        });
+
+        if (audioContext.state === "suspended") {
+            await audioContext.resume();
+        }
+
+        await Promise.all(
+            ["ponto", "colisao"].map(async n => {
+                try {
+                    const response = await fetch(
+                        "audio/" + n + ".ogg"
+                    );
+
+                    if (!response.ok) return;
+
+                    const data =
+                        await response.arrayBuffer();
+
+                    soundBuffers[n] =
+                        await audioContext.decodeAudioData(data);
+
+                } catch {}
+            })
+        );
+
+        audioReady = true;
+
+    } catch {
+        audioReady = false;
+    }
+}
+
+function sound(n) {
+    if (!unlocked || !saved.efeitos_ativos) {
+        return;
+    }
+
+    if (
+        audioContext &&
+        audioContext.state === "running" &&
+        soundBuffers[n]
+    ) {
+        try {
+            if (soundSources[n]) {
+                try {
+                    soundSources[n].stop();
+                } catch {}
+            }
+
+            const source =
+                audioContext.createBufferSource();
+
+            const gain =
+                audioContext.createGain();
+
+            source.buffer = soundBuffers[n];
+
+            gain.gain.value = soundVolumes[n];
+
+            source.connect(gain);
+            gain.connect(audioContext.destination);
+
+            source.onended = () => {
+                source.disconnect();
+                gain.disconnect();
+            };
+
+            soundSources[n] = source;
+
+            source.start(0);
+
+            return;
+
+        } catch {}
+    }
+
+    const a = audio[n];
+
+    a.currentTime = 0;
+    a.play().catch(() => {});
+}
+
+function stopSounds() {
+    for (const n of ["ponto", "colisao"]) {
+        audio[n].pause();
+
+        if (soundSources[n]) {
+            try {
+                soundSources[n].stop();
+            } catch {}
+
+            soundSources[n] = null;
+        }
+    }
+}
 
 // =========================
 // MÚSICA COM LOOP SUAVE
@@ -242,21 +359,19 @@ function updateMusic() {
     }
 }
 
-function sound(n) {
-    if (!unlocked || !saved.efeitos_ativos) {
-        return;
-    }
-
-    const a = audio[n];
-
-    a.currentTime = 0;
-    a.play().catch(() => {});
-}
-
 function unlock() {
     if (!unlocked) {
         unlocked = true;
+
+        prepareSounds();
         music();
+    }
+
+    if (
+        audioContext &&
+        audioContext.state === "suspended"
+    ) {
+        audioContext.resume().catch(() => {});
     }
 }
 
@@ -271,7 +386,7 @@ function resize() {
 
     const dpr = Math.min(
         window.devicePixelRatio || 1,
-        mobile ? 1.5 : 2
+        mobile ? 1 : 2
     );
 
     const width = Math.round(bounds.width * dpr);
@@ -766,6 +881,7 @@ function update() {
 
             g.score++;
 
+            // Som disparado no mesmo instante do ponto.
             sound("ponto");
 
             g.speed = Math.min(
@@ -1143,8 +1259,7 @@ canvas.addEventListener("pointerdown", e => {
         saved.efeitos_ativos = !saved.efeitos_ativos;
 
         if (!saved.efeitos_ativos) {
-            audio.ponto.pause();
-            audio.colisao.pause();
+            stopSounds();
         }
 
         save();
@@ -1301,9 +1416,9 @@ function frame(t) {
 
     last = t;
 
-    // Áudio independente da física.
+    // Música independente da física.
 
-    if (t - lastMusicUpdate >= 100) {
+    if (t - lastMusicUpdate >= 50) {
         updateMusic();
         lastMusicUpdate = t;
     }
@@ -1357,8 +1472,6 @@ function frame(t) {
         0,
         Math.min(1, acc / STEP)
     );
-
-    // Renderização na frequência da tela.
 
     draw(t, alpha);
 }
