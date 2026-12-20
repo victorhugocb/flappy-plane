@@ -1,0 +1,1366 @@
+"use strict";
+
+// =========================
+// CONFIGURAÇÕES
+// =========================
+
+const canvas = document.getElementById("game");
+const ctx = canvas.getContext("2d", {
+    alpha: false,
+    desynchronized: true
+});
+
+const input = document.getElementById("name");
+
+const W = 480;
+const H = 720;
+
+const blue = "#0d2348";
+const yellow = "#ffcd2d";
+const white = "#ffffff";
+const red = "#ff4b41";
+
+const mobile = window.matchMedia(
+    "(pointer: coarse)"
+).matches;
+
+const STEP = 1 / 60;
+const MAX_STEPS = 5;
+
+let scale = 1;
+let state = "menu";
+let name = "";
+let unlocked = false;
+
+let hover = "";
+let pressed = "";
+let pressUntil = 0;
+
+let game = null;
+let buttons = [];
+
+let particles = [];
+let collisionTime = 0;
+
+let last = 0;
+let acc = 0;
+let lastMusicUpdate = 0;
+
+let resizePending = false;
+let menuDirty = true;
+
+// =========================
+// DADOS SALVOS
+// =========================
+
+let saved = {
+    recorde: 0,
+    campeao: "Ninguém",
+    musica_ativa: true,
+    efeitos_ativos: true
+};
+
+try {
+    Object.assign(
+        saved,
+        JSON.parse(
+            localStorage.getItem("flappyPlane") || "{}"
+        )
+    );
+} catch {}
+
+function save() {
+    try {
+        localStorage.setItem(
+            "flappyPlane",
+            JSON.stringify(saved)
+        );
+    } catch {}
+}
+
+// =========================
+// IMAGENS
+// =========================
+
+const imgs = {};
+
+for (const n of [
+    "fundo",
+    "aviao",
+    "logo",
+    "nuvem_superior",
+    "nuvem_inferior"
+]) {
+    const img = new Image();
+
+    img.decoding = "async";
+
+    img.onload = () => {
+        menuDirty = true;
+    };
+
+    img.src = "imagens/" + n + ".png";
+
+    imgs[n] = img;
+}
+
+// =========================
+// ÁUDIOS
+// =========================
+
+const audio = {};
+
+for (const n of ["ponto", "colisao"]) {
+    const a = new Audio("audio/" + n + ".ogg");
+
+    a.preload = "auto";
+    a.playsInline = true;
+
+    audio[n] = a;
+}
+
+audio.ponto.volume = 0.65;
+audio.colisao.volume = 0.85;
+
+// =========================
+// MÚSICA COM LOOP SUAVE
+// =========================
+
+const tracks = [
+    new Audio("audio/musica.ogg"),
+    new Audio("audio/musica.ogg")
+];
+
+const MUSIC_VOLUME = 0.25;
+const FADE_DURATION = 1.5;
+
+let currentTrack = 0;
+let fading = false;
+let musicPlaying = false;
+
+for (const track of tracks) {
+    track.preload = "auto";
+    track.playsInline = true;
+    track.volume = 0;
+}
+
+function music() {
+    const shouldPlay =
+        unlocked &&
+        saved.musica_ativa &&
+        !document.hidden &&
+        state !== "pause" &&
+        state !== "over" &&
+        state !== "collision";
+
+    if (!shouldPlay) {
+        musicPlaying = false;
+
+        for (const track of tracks) {
+            if (!track.paused) {
+                track.pause();
+            }
+        }
+
+        return;
+    }
+
+    if (musicPlaying) return;
+
+    musicPlaying = true;
+
+    if (!fading) {
+        tracks[currentTrack].volume = MUSIC_VOLUME;
+    }
+
+    tracks[currentTrack].play().catch(() => {
+        musicPlaying = false;
+    });
+
+    if (fading) {
+        tracks[1 - currentTrack].play().catch(() => {});
+    }
+}
+
+function updateMusic() {
+    if (!musicPlaying) return;
+
+    const current = tracks[currentTrack];
+    const next = tracks[1 - currentTrack];
+
+    if (
+        !Number.isFinite(current.duration) ||
+        current.duration <= 0
+    ) {
+        return;
+    }
+
+    const remaining =
+        current.duration - current.currentTime;
+
+    const fadeLength = Math.min(
+        FADE_DURATION,
+        current.duration / 3
+    );
+
+    if (!fading && remaining <= fadeLength) {
+        fading = true;
+
+        next.currentTime = 0;
+        next.volume = 0;
+
+        next.play().catch(() => {});
+    }
+
+    if (fading) {
+        const progress = Math.max(
+            0,
+            Math.min(1, 1 - remaining / fadeLength)
+        );
+
+        current.volume =
+            MUSIC_VOLUME * Math.cos(
+                progress * Math.PI / 2
+            );
+
+        next.volume =
+            MUSIC_VOLUME * Math.sin(
+                progress * Math.PI / 2
+            );
+
+        if (remaining <= 0.03 || current.ended) {
+            current.pause();
+            current.currentTime = 0;
+            current.volume = 0;
+
+            currentTrack = 1 - currentTrack;
+
+            tracks[currentTrack].volume = MUSIC_VOLUME;
+
+            fading = false;
+        }
+    }
+}
+
+function sound(n) {
+    if (!unlocked || !saved.efeitos_ativos) {
+        return;
+    }
+
+    const a = audio[n];
+
+    a.currentTime = 0;
+    a.play().catch(() => {});
+}
+
+function unlock() {
+    if (!unlocked) {
+        unlocked = true;
+        music();
+    }
+}
+
+// =========================
+// RESOLUÇÃO OTIMIZADA
+// =========================
+
+function resize() {
+    const bounds = canvas.getBoundingClientRect();
+
+    if (!bounds.width || !bounds.height) return;
+
+    const dpr = Math.min(
+        window.devicePixelRatio || 1,
+        mobile ? 1.5 : 2
+    );
+
+    const width = Math.round(bounds.width * dpr);
+    const height = Math.round(bounds.height * dpr);
+
+    if (
+        canvas.width !== width ||
+        canvas.height !== height
+    ) {
+        canvas.width = width;
+        canvas.height = height;
+    }
+
+    scale = bounds.width / W;
+
+    ctx.setTransform(
+        canvas.width / W,
+        0,
+        0,
+        canvas.height / H,
+        0,
+        0
+    );
+
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = "low";
+
+    positionInput();
+
+    menuDirty = true;
+}
+
+function field() {
+    return {
+        x: W / 2 - 165,
+        y: 390,
+        w: 330,
+        h: 50
+    };
+}
+
+function positionInput() {
+    const r = field();
+
+    input.style.left = (r.x * scale) + "px";
+    input.style.top = (r.y * scale) + "px";
+    input.style.width = (r.w * scale) + "px";
+    input.style.height = (r.h * scale) + "px";
+
+    input.style.fontSize =
+        Math.max(16, 26 * scale) + "px";
+}
+
+window.addEventListener("resize", () => {
+    resizePending = true;
+});
+
+if (typeof ResizeObserver !== "undefined") {
+    const observer = new ResizeObserver(() => {
+        resizePending = true;
+    });
+
+    observer.observe(canvas);
+}
+
+resize();
+
+// =========================
+// DESENHO
+// =========================
+
+function rect(x, y, w, h, r, fill, stroke) {
+    ctx.beginPath();
+
+    if (typeof ctx.roundRect === "function") {
+        ctx.roundRect(x, y, w, h, r);
+    } else {
+        ctx.moveTo(x + r, y);
+        ctx.arcTo(x + w, y, x + w, y + h, r);
+        ctx.arcTo(x + w, y + h, x, y + h, r);
+        ctx.arcTo(x, y + h, x, y, r);
+        ctx.arcTo(x, y, x + w, y, r);
+        ctx.closePath();
+    }
+
+    if (fill) {
+        ctx.fillStyle = fill;
+        ctx.fill();
+    }
+
+    if (stroke) {
+        ctx.strokeStyle = stroke;
+        ctx.lineWidth = 3;
+        ctx.stroke();
+    }
+}
+
+function text(
+    t, x, y, size,
+    color = white,
+    outline = false
+) {
+    ctx.font = `bold ${size}px Arial, sans-serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+
+    if (outline) {
+        ctx.strokeStyle = blue;
+        ctx.lineWidth = 4;
+        ctx.strokeText(t, x, y);
+    }
+
+    ctx.fillStyle = color;
+    ctx.fillText(t, x, y);
+}
+
+function image(n, x, y, w, h) {
+    const i = imgs[n];
+
+    if (i.complete && i.naturalWidth) {
+        ctx.drawImage(i, x, y, w, h);
+    }
+}
+
+function panel(x, y, w, h) {
+    rect(
+        x, y, w, h, 22,
+        "rgba(13,35,72,.88)",
+        "#64beff"
+    );
+}
+
+// =========================
+// BOTÕES
+// =========================
+
+function button(
+    id, label, x, y, w, h,
+    icon = false,
+    active = true
+) {
+    const over = !mobile && hover === id;
+
+    const down =
+        pressed === id &&
+        performance.now() < pressUntil;
+
+    buttons.push({ id, x, y, w, h });
+
+    ctx.save();
+
+    const offset = down ? 2 : 0;
+
+    rect(
+        x, y + offset,
+        w, h, 14,
+        icon ? blue : yellow,
+        icon ? white : "#ffeb8c"
+    );
+
+    if (over && !down) {
+        ctx.save();
+
+        ctx.beginPath();
+
+        if (typeof ctx.roundRect === "function") {
+            ctx.roundRect(x, y, w, h, 14);
+        } else {
+            ctx.rect(x, y, w, h);
+        }
+
+        ctx.clip();
+
+        const glow = ctx.createLinearGradient(
+            0, y, 0, y + h * 0.55
+        );
+
+        glow.addColorStop(
+            0, "rgba(255,255,255,0.38)"
+        );
+
+        glow.addColorStop(
+            1, "rgba(255,255,255,0)"
+        );
+
+        ctx.fillStyle = glow;
+        ctx.fillRect(x, y, w, h * 0.55);
+
+        ctx.restore();
+    }
+
+    if (icon) {
+        ctx.translate(
+            x + w / 2,
+            y + h / 2 + offset
+        );
+
+        ctx.strokeStyle =
+            active ? white : "#a4b1c3";
+
+        ctx.fillStyle = ctx.strokeStyle;
+        ctx.lineWidth = 2.8;
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+
+        if (id === "music") {
+            ctx.beginPath();
+            ctx.moveTo(-3, 7);
+            ctx.lineTo(-3, -9);
+            ctx.lineTo(9, -12);
+            ctx.lineTo(9, 4);
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.ellipse(
+                -7, 8, 5, 3.5,
+                -0.3, 0, Math.PI * 2
+            );
+            ctx.fill();
+
+            ctx.beginPath();
+            ctx.ellipse(
+                5, 5, 5, 3.5,
+                -0.3, 0, Math.PI * 2
+            );
+            ctx.fill();
+
+            ctx.beginPath();
+            ctx.moveTo(-3, -5);
+            ctx.lineTo(9, -8);
+            ctx.stroke();
+        }
+
+        if (id === "effects") {
+            ctx.beginPath();
+            ctx.moveTo(-12, -4);
+            ctx.lineTo(-7, -4);
+            ctx.lineTo(0, -10);
+            ctx.lineTo(0, 10);
+            ctx.lineTo(-7, 4);
+            ctx.lineTo(-12, 4);
+            ctx.closePath();
+            ctx.fill();
+
+            ctx.beginPath();
+            ctx.arc(0, 0, 7, -0.9, 0.9);
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.arc(0, 0, 13, -0.8, 0.8);
+            ctx.stroke();
+        }
+
+        if (id === "pause") {
+            ctx.fillRect(-7, -9, 5, 18);
+            ctx.fillRect(3, -9, 5, 18);
+        }
+
+        if (!active) {
+            ctx.strokeStyle = red;
+            ctx.lineWidth = 3;
+
+            ctx.beginPath();
+            ctx.moveTo(-12, 12);
+            ctx.lineTo(12, -12);
+            ctx.stroke();
+        }
+
+    } else {
+        text(
+            label,
+            x + w / 2,
+            y + h / 2 + 1 + offset,
+            29,
+            blue
+        );
+    }
+
+    ctx.restore();
+}
+
+// =========================
+// EXPLOSÃO
+// =========================
+
+function explosion(x, y) {
+    particles = [];
+
+    const colors = [
+        "#ffcd2d",
+        "#ff9d00",
+        "#ff6b21",
+        "#ffffff",
+        "#ffe680"
+    ];
+
+    for (let i = 0; i < 35; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const speed = 2 + Math.random() * 6;
+
+        particles.push({
+            x: x,
+            y: y,
+
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed,
+
+            size: 4 + Math.random() * 9,
+            life: 0.35 + Math.random() * 0.3,
+
+            color: colors[
+                Math.floor(Math.random() * colors.length)
+            ]
+        });
+    }
+}
+
+function updateExplosion(dt) {
+    for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+
+        p.x += p.vx * dt * 60;
+        p.y += p.vy * dt * 60;
+
+        p.vy += 0.12 * dt * 60;
+        p.life -= dt;
+
+        if (p.life <= 0) {
+            particles.splice(i, 1);
+        }
+    }
+}
+
+function drawExplosion() {
+    for (const p of particles) {
+        ctx.globalAlpha = Math.min(1, p.life * 3);
+        ctx.fillStyle = p.color;
+
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+        ctx.fill();
+    }
+
+    ctx.globalAlpha = 1;
+}
+
+// =========================
+// JOGABILIDADE
+// =========================
+
+function cloud() {
+    return {
+        x: W,
+        previousX: W,
+        top: 120 + Math.floor(Math.random() * 26) * 10,
+        passed: false
+    };
+}
+
+function start() {
+    if (!name.trim()) {
+        input.style.display = "block";
+        input.focus();
+        return;
+    }
+
+    input.blur();
+    input.style.display = "none";
+
+    particles = [];
+    collisionTime = 0;
+
+    acc = 0;
+    last = 0;
+
+    game = {
+        y: 360,
+        previousY: 360,
+
+        v: -6.7,
+
+        angle: 5,
+        previousAngle: 5,
+
+        clouds: [cloud()],
+        score: 0,
+        speed: 3.4,
+        record: false
+    };
+
+    state = "play";
+    music();
+}
+
+function end() {
+    if (state !== "play") return;
+
+    state = "collision";
+
+    music();
+    sound("colisao");
+
+    collisionTime = 0.45;
+    explosion(108, game.y);
+
+    if (game.score > saved.recorde) {
+        saved.recorde = game.score;
+        saved.campeao = name.trim();
+        game.record = true;
+
+        save();
+    }
+}
+
+function menu() {
+    state = "menu";
+
+    particles = [];
+    collisionTime = 0;
+
+    acc = 0;
+    last = 0;
+
+    menuDirty = true;
+
+    music();
+}
+
+function pause() {
+    if (state === "play") {
+        state = "pause";
+    } else if (state === "pause") {
+        state = "play";
+    }
+
+    acc = 0;
+    last = 0;
+
+    music();
+}
+
+// =========================
+// FÍSICA FIXA
+// =========================
+
+function update() {
+    const g = game;
+
+    g.previousY = g.y;
+    g.previousAngle = g.angle;
+
+    g.v += 0.36;
+    g.y += g.v;
+
+    g.angle += (
+        Math.max(-35, Math.min(25, -g.v * 3))
+        - g.angle
+    ) * 0.18;
+
+    if (g.y < 33 || g.y > H - 33) {
+        end();
+        return;
+    }
+
+    for (const c of g.clouds) {
+        c.previousX = c.x;
+        c.x -= g.speed;
+
+        const collisionX =
+            108 + 36 > c.x + 12 &&
+            108 - 36 < c.x + 120;
+
+        const collisionY =
+            g.y - 26 < c.top - 9 ||
+            g.y + 26 > c.top + 230 + 9;
+
+        if (collisionX && collisionY) {
+            end();
+            return;
+        }
+
+        // Pontuação pela extremidade direita.
+
+        const direitaAviao = 108 + 36;
+        const direitaNuvem = c.x + 132;
+
+        if (
+            !c.passed &&
+            direitaNuvem <= direitaAviao
+        ) {
+            c.passed = true;
+
+            g.score++;
+
+            sound("ponto");
+
+            g.speed = Math.min(
+                6.5,
+                3.4 + g.score * 0.1
+            );
+        }
+    }
+
+    if (
+        g.clouds.length === 0 ||
+        g.clouds[g.clouds.length - 1].x <= W - 340
+    ) {
+        g.clouds.push(cloud());
+    }
+
+    while (
+        g.clouds.length > 0 &&
+        g.clouds[0].x <= -132
+    ) {
+        g.clouds.shift();
+    }
+}
+
+// =========================
+// INTERPOLAÇÃO SUAVE
+// =========================
+
+function lerp(a, b, t) {
+    return a + (b - a) * t;
+}
+
+// =========================
+// TELA DE JOGO
+// =========================
+
+function drawGame(alpha) {
+    const g = game;
+
+    if (!g) return;
+
+    for (const c of g.clouds) {
+        const x = state === "play"
+            ? lerp(c.previousX, c.x, alpha)
+            : c.x;
+
+        image(
+            "nuvem_superior",
+            x, 0,
+            132, c.top
+        );
+
+        image(
+            "nuvem_inferior",
+            x, c.top + 230,
+            132, H - c.top - 230
+        );
+    }
+
+    if (state !== "collision") {
+        const y = state === "play"
+            ? lerp(g.previousY, g.y, alpha)
+            : g.y;
+
+        const angle = state === "play"
+            ? lerp(g.previousAngle, g.angle, alpha)
+            : g.angle;
+
+        ctx.save();
+
+        ctx.translate(108, y);
+
+        ctx.rotate(
+            -angle * Math.PI / 180
+        );
+
+        image("aviao", -47, -33, 94, 66);
+
+        ctx.restore();
+    }
+
+    text(
+        g.score,
+        W / 2, 55,
+        52, white, true
+    );
+}
+
+// =========================
+// TELA INICIAL
+// =========================
+
+function drawMenu(t) {
+    const c = W / 2;
+
+    image(
+        "logo",
+        c - 190, 60,
+        380, 190
+    );
+
+    image(
+        "aviao",
+        c - 47,
+        257 + Math.sin(t * 0.003) * 8,
+        94, 66
+    );
+
+    text(
+        "Nome do jogador",
+        c, 365,
+        25, white, true
+    );
+
+    if (document.activeElement !== input) {
+        rect(
+            c - 165, 390,
+            330, 50,
+            12, blue, white
+        );
+
+        text(
+            name || "Digite seu nome",
+            c, 415,
+            25
+        );
+    }
+
+    button(
+        "play",
+        "JOGAR",
+        c - 165, 465,
+        330, 62
+    );
+
+    text(
+        mobile
+            ? "Toque na tela para voar"
+            : "Clique em JOGAR ou pressione ESPAÇO",
+        c, 554,
+        20, white, true
+    );
+
+    panel(c - 200, 590, 400, 95);
+
+    text(
+        "RECORDISTA",
+        c, 615,
+        24, yellow
+    );
+
+    text(
+        `${saved.campeao} - ${saved.recorde} pts`,
+        c, 655,
+        30
+    );
+}
+
+// =========================
+// PAUSA E GAME OVER
+// =========================
+
+function drawOverlay() {
+    const c = W / 2;
+
+    ctx.fillStyle = "rgba(0,0,0,.44)";
+    ctx.fillRect(0, 0, W, H);
+
+    if (state === "pause") {
+        panel(c - 200, 180, 400, 420);
+
+        text(
+            "PAUSADO",
+            c, 240,
+            52, yellow, true
+        );
+
+        button(
+            "resume",
+            "CONTINUAR",
+            c - 165, 325,
+            330, 62
+        );
+
+        button(
+            "menu",
+            "MENU",
+            c - 165, 500,
+            330, 62
+        );
+
+    } else if (state === "over") {
+        panel(c - 200, 110, 400, 490);
+
+        text(
+            "GAME OVER",
+            c, 165,
+            52, red, true
+        );
+
+        text(name, c, 225, 30);
+
+        text(
+            "Pontuação: " + game.score,
+            c, 280,
+            30
+        );
+
+        text(
+            "Recorde: " + saved.recorde,
+            c, 330,
+            30, yellow
+        );
+
+        if (game.record) {
+            text(
+                "NOVO RECORDE!",
+                c, 375,
+                24, yellow, true
+            );
+        }
+
+        button(
+            "again",
+            "JOGAR NOVAMENTE",
+            c - 165, 410,
+            330, 62
+        );
+
+        button(
+            "menu",
+            "MENU",
+            c - 165, 500,
+            330, 62
+        );
+    }
+}
+
+// =========================
+// DESENHO PRINCIPAL
+// =========================
+
+function draw(t, alpha = 1) {
+    buttons.length = 0;
+
+    ctx.fillStyle = "#45b8ed";
+    ctx.fillRect(0, 0, W, H);
+
+    ctx.save();
+
+    if (state === "collision") {
+        const intensity = collisionTime * 12;
+
+        ctx.translate(
+            (Math.random() - 0.5) * intensity,
+            (Math.random() - 0.5) * intensity
+        );
+    }
+
+    image("fundo", 0, 0, W, H);
+
+    if (state === "menu") {
+        drawMenu(t);
+
+    } else {
+        drawGame(alpha);
+
+        if (state === "collision") {
+            drawExplosion();
+        }
+
+        if (state === "pause" || state === "over") {
+            drawOverlay();
+        }
+
+        if (state === "play") {
+            button(
+                "pause", "",
+                15, 15,
+                45, 45,
+                true
+            );
+        }
+    }
+
+    ctx.restore();
+
+    if (state !== "collision") {
+        button(
+            "music", "",
+            W - 116, 15,
+            45, 45,
+            true,
+            saved.musica_ativa
+        );
+
+        button(
+            "effects", "",
+            W - 60, 15,
+            45, 45,
+            true,
+            saved.efeitos_ativos
+        );
+    }
+}
+
+// =========================
+// CLIQUES E TOQUES
+// =========================
+
+function hit(x, y) {
+    return buttons.find(b =>
+        x >= b.x &&
+        x <= b.x + b.w &&
+        y >= b.y &&
+        y <= b.y + b.h
+    )?.id || "";
+}
+
+function point(e) {
+    const r = canvas.getBoundingClientRect();
+
+    return {
+        x: (e.clientX - r.left) * W / r.width,
+        y: (e.clientY - r.top) * H / r.height
+    };
+}
+
+canvas.addEventListener("pointermove", e => {
+    if (e.pointerType === "touch") return;
+
+    const p = point(e);
+    const previousHover = hover;
+
+    hover = hit(p.x, p.y);
+
+    canvas.style.cursor =
+        hover ? "pointer" : "default";
+
+    if (hover !== previousHover) {
+        menuDirty = true;
+    }
+});
+
+canvas.addEventListener("pointerleave", () => {
+    hover = "";
+    menuDirty = true;
+});
+
+canvas.addEventListener("pointerdown", e => {
+    e.preventDefault();
+
+    if (!e.isPrimary) return;
+
+    unlock();
+
+    const p = point(e);
+    const id = hit(p.x, p.y);
+
+    pressed = id;
+    pressUntil = performance.now() + 130;
+
+    menuDirty = true;
+
+    if (id === "music") {
+        saved.musica_ativa = !saved.musica_ativa;
+
+        music();
+        save();
+
+        return;
+    }
+
+    if (id === "effects") {
+        saved.efeitos_ativos = !saved.efeitos_ativos;
+
+        if (!saved.efeitos_ativos) {
+            audio.ponto.pause();
+            audio.colisao.pause();
+        }
+
+        save();
+        return;
+    }
+
+    if (id === "play" || id === "again") {
+        start();
+
+    } else if (id === "menu") {
+        menu();
+
+    } else if (id === "pause" || id === "resume") {
+        pause();
+
+    } else if (state === "play") {
+        game.v = -6.7;
+
+    } else if (state === "menu") {
+        const r = field();
+
+        if (
+            p.x >= r.x &&
+            p.x <= r.x + r.w &&
+            p.y >= r.y &&
+            p.y <= r.y + r.h
+        ) {
+            input.style.display = "block";
+            input.focus();
+        }
+    }
+}, { passive: false });
+
+// =========================
+// NOME DO JOGADOR
+// =========================
+
+input.setAttribute("autocomplete", "off");
+input.setAttribute("autocapitalize", "words");
+input.setAttribute("maxlength", "20");
+input.setAttribute("enterkeyhint", "go");
+
+input.addEventListener("input", () => {
+    name = input.value;
+    menuDirty = true;
+});
+
+input.addEventListener("blur", () => {
+    input.style.display = "none";
+    menuDirty = true;
+});
+
+// =========================
+// TECLADO
+// =========================
+
+window.addEventListener("keydown", e => {
+    if (document.activeElement === input) {
+        if (e.key === "Enter") {
+            e.preventDefault();
+            input.blur();
+            start();
+        }
+
+        return;
+    }
+
+    if ([" ", "Escape", "p", "P"].includes(e.key)) {
+        e.preventDefault();
+
+        if (e.repeat) return;
+
+        unlock();
+
+        if (e.key === " ") {
+            if (state === "menu" || state === "over") {
+                start();
+
+            } else if (state === "play") {
+                game.v = -6.7;
+
+            } else if (state === "pause") {
+                pause();
+            }
+
+        } else if (
+            state === "play" ||
+            state === "pause"
+        ) {
+            pause();
+
+        } else if (state === "over") {
+            menu();
+        }
+    }
+});
+
+// =========================
+// PROTEÇÃO MOBILE
+// =========================
+
+document.addEventListener("contextmenu", e => {
+    e.preventDefault();
+});
+
+document.addEventListener("gesturestart", e => {
+    e.preventDefault();
+}, { passive: false });
+
+document.addEventListener("visibilitychange", () => {
+    if (document.hidden && state === "play") {
+        pause();
+    }
+
+    music();
+
+    last = 0;
+    acc = 0;
+    menuDirty = true;
+});
+
+window.addEventListener("blur", () => {
+    if (state === "play") {
+        pause();
+    }
+});
+
+// =========================
+// LOOP PRINCIPAL OTIMIZADO
+// =========================
+
+function frame(t) {
+    requestAnimationFrame(frame);
+
+    if (document.hidden) {
+        last = 0;
+        acc = 0;
+        return;
+    }
+
+    if (resizePending) {
+        resizePending = false;
+        resize();
+    }
+
+    if (!last) {
+        last = t;
+    }
+
+    const dt = Math.min(
+        (t - last) / 1000,
+        0.1
+    );
+
+    last = t;
+
+    // Áudio independente da física.
+
+    if (t - lastMusicUpdate >= 100) {
+        updateMusic();
+        lastMusicUpdate = t;
+    }
+
+    // Física fixa a 60 atualizações por segundo.
+
+    if (state === "play") {
+        acc += dt;
+
+        let steps = 0;
+
+        while (
+            acc >= STEP &&
+            state === "play" &&
+            steps < MAX_STEPS
+        ) {
+            update();
+
+            acc -= STEP;
+            steps++;
+        }
+
+        // Evita acumular processamento atrasado.
+
+        if (steps >= MAX_STEPS) {
+            acc = acc % STEP;
+        }
+
+    } else {
+        acc = 0;
+    }
+
+    // Animação da colisão.
+
+    if (state === "collision") {
+        collisionTime -= dt;
+
+        updateExplosion(dt);
+
+        if (collisionTime <= 0) {
+            state = "over";
+            particles = [];
+
+            music();
+        }
+    }
+
+    // Interpolação entre os quadros da física.
+
+    const alpha = Math.max(
+        0,
+        Math.min(1, acc / STEP)
+    );
+
+    // Renderização na frequência da tela.
+
+    draw(t, alpha);
+}
+
+requestAnimationFrame(frame);
