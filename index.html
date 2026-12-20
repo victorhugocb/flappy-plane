@@ -7,15 +7,29 @@
 
     <title>Flappy Plane</title>
 
+    <!-- Configurações para o Google -->
+    <meta name="description" content="Jogue Flappy Plane gratuitamente! Desvie das nuvens, bata seu recorde e divirta-se neste jogo de avião criado pela Victus.">
+
+    <meta name="robots" content="index, follow">
+
+    <meta name="author" content="Victus">
+
+    <link rel="canonical" href="https://victorhugocb.github.io/flappy-plane/">
+
+    <!-- Compartilhamento -->
+    <meta property="og:title" content="Flappy Plane">
+    <meta property="og:description" content="Jogue Flappy Plane gratuitamente e bata seu recorde!">
+    <meta property="og:type" content="website">
+    <meta property="og:url" content="https://victorhugocb.github.io/flappy-plane/">
+
     <link rel="icon" type="image/png" sizes="any" href="./favicon.png?v=4">
 
     <link rel="shortcut icon" href="./favicon.png?v=4">
 
-    <link rel="stylesheet" href="style.css?v=6">
+    <link rel="stylesheet" href="style.css">
 </head>
 
 <body>
-
     <main id="game-container">
 
         <canvas id="game" aria-label="Flappy Plane"></canvas>
@@ -23,18 +37,16 @@
         <input
             id="name"
             type="text"
-            maxlength="20"
+            maxlength="18"
             placeholder="Digite seu nome"
             aria-label="Nome do jogador"
             autocomplete="nickname"
             autocapitalize="words"
             spellcheck="false"
-            enterkeyhint="go"
         >
 
     </main>
 
-    <script src="game.js?v=6"></script>
-
+    <script src="game.js"></script>
 </body>
 </html>
