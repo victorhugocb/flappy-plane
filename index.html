@@ -11,10 +11,11 @@
 
     <link rel="shortcut icon" href="./favicon.png?v=4">
 
-    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="style.css?v=6">
 </head>
 
 <body>
+
     <main id="game-container">
 
         <canvas id="game" aria-label="Flappy Plane"></canvas>
@@ -22,16 +23,18 @@
         <input
             id="name"
             type="text"
-            maxlength="18"
+            maxlength="20"
             placeholder="Digite seu nome"
             aria-label="Nome do jogador"
             autocomplete="nickname"
             autocapitalize="words"
             spellcheck="false"
+            enterkeyhint="go"
         >
 
     </main>
 
-    <script src="game.js"></script>
+    <script src="game.js?v=6"></script>
+
 </body>
 </html>
