@@ -46,12 +46,8 @@ body {
 #game-container {
     position: relative;
 
-    /* Proporção original do jogo */
-
     width: min(100vw, 66.6667vh);
     height: min(100vh, 150vw);
-
-    /* Compatibilidade com navegadores modernos */
 
     width: min(100vw, 66.6667dvh);
     height: min(100dvh, 150vw);
@@ -115,7 +111,7 @@ body {
 
     padding: 4px;
 
-    z-index: 10;
+    z-index: 20;
 
     user-select: text;
     -webkit-user-select: text;
@@ -125,6 +121,148 @@ body {
 
 #name:focus {
     border-color: #ffcd2d;
+}
+
+/* =========================
+   SELETOR DE JOGADORES
+========================= */
+
+#seletor-jogadores {
+    position: absolute;
+
+    display: none;
+
+    opacity: 0;
+
+    z-index: 10;
+
+    cursor: pointer;
+
+    font-size: 16px;
+
+    touch-action: manipulation;
+}
+
+/* =========================
+   GERENCIAMENTO
+========================= */
+
+#gerenciador-jogadores {
+    position: fixed;
+
+    inset: 0;
+
+    z-index: 9999;
+
+    display: none;
+
+    align-items: center;
+    justify-content: center;
+
+    background: rgba(0, 0, 0, 0.75);
+
+    padding: 16px;
+
+    font-family: Arial, sans-serif;
+
+    touch-action: auto;
+}
+
+.painel-jogadores {
+    width: 100%;
+    max-width: 420px;
+
+    max-height: 85vh;
+    max-height: 85dvh;
+
+    overflow-y: auto;
+
+    -webkit-overflow-scrolling: touch;
+
+    background: #0d2348;
+
+    border: 3px solid #64beff;
+    border-radius: 22px;
+
+    padding: 20px;
+
+    color: white;
+}
+
+.painel-jogadores h2 {
+    color: #ffcd2d;
+
+    text-align: center;
+
+    margin: 0 0 20px;
+
+    font-size: 24px;
+}
+
+.jogador-item {
+    background: rgba(255, 255, 255, 0.08);
+
+    border-radius: 12px;
+
+    padding: 14px;
+
+    margin-bottom: 12px;
+}
+
+.jogador-item strong {
+    font-size: 20px;
+
+    overflow-wrap: anywhere;
+}
+
+.jogador-item p {
+    color: #ffcd2d;
+
+    margin: 8px 0 12px;
+}
+
+.jogador-acoes {
+    display: flex;
+    gap: 8px;
+}
+
+.painel-jogadores button {
+    border: none;
+
+    border-radius: 10px;
+
+    padding: 12px;
+
+    font-family: Arial, sans-serif;
+    font-size: 16px;
+    font-weight: bold;
+
+    cursor: pointer;
+
+    touch-action: manipulation;
+}
+
+.btn-editar {
+    flex: 1;
+
+    background: #ffcd2d;
+    color: #0d2348;
+}
+
+.btn-excluir {
+    flex: 1;
+
+    background: #ff4b41;
+    color: white;
+}
+
+.btn-voltar {
+    width: 100%;
+
+    margin-top: 10px;
+
+    background: #ffcd2d;
+    color: #0d2348;
 }
 
 /* =========================
