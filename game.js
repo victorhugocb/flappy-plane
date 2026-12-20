@@ -48,6 +48,7 @@ let lastMusicUpdate = 0;
 let resizePending = false;
 let menuDirty = true;
 let editandoNome = false;
+let gerenciando = false;
 
 let audioContext = null;
 
@@ -77,11 +78,14 @@ try {
 } catch {}
 
 function save() {
+
     try {
+
         localStorage.setItem(
             "flappyPlane",
             JSON.stringify(saved)
         );
+
     } catch {}
 }
 
@@ -102,7 +106,7 @@ saved.jogadores = saved.jogadores.filter(
 
 function encontrarJogador(nome) {
 
-    const busca = nome.trim().toLowerCase();
+    const busca = String(nome).trim().toLowerCase();
 
     return saved.jogadores.find(
         jogador =>
@@ -204,6 +208,11 @@ function salvarPontuacao(pontos) {
 
 name = saved.ultimo_nome || "";
 
+if (name && !encontrarJogador(name)) {
+    name = "";
+    saved.ultimo_nome = "";
+}
+
 input.value = name;
 
 input.setAttribute("autocomplete", "off");
@@ -225,6 +234,17 @@ input.addEventListener("blur", () => {
     editandoNome = false;
 
     if (state === "menu") {
+
+        const jogador = encontrarJogador(name);
+
+        if (jogador) {
+            name = jogador.nome;
+        } else {
+            name = saved.ultimo_nome || "";
+        }
+
+        input.value = name;
+
         atualizarSeletor();
     }
 
@@ -266,6 +286,7 @@ function atualizarSeletor() {
 
     placeholder.value = "";
     placeholder.textContent = "Selecione um jogador";
+    placeholder.disabled = true;
 
     seletor.appendChild(placeholder);
 
@@ -293,19 +314,12 @@ function atualizarSeletor() {
 
     seletor.appendChild(novo);
 
-    const editar = document.createElement("option");
-
-    editar.value = "__editar_nome__";
-    editar.textContent = "Editar nome atual";
-
-    seletor.appendChild(editar);
-
     const atual = encontrarJogador(name);
 
     seletor.value = atual ? atual.nome : "";
 
     seletor.style.display =
-        state === "menu" && !editandoNome
+        state === "menu" && !editandoNome && !gerenciando
             ? "block"
             : "none";
 
@@ -361,12 +375,6 @@ seletor.addEventListener("change", () => {
         return;
     }
 
-    if (seletor.value === "__editar_nome__") {
-
-        abrirEdicao(false);
-        return;
-    }
-
     const jogador = encontrarJogador(seletor.value);
 
     if (!jogador) return;
@@ -390,6 +398,307 @@ function posicionarSeletor() {
 
     seletor.style.width = (r.w * scale) + "px";
     seletor.style.height = (r.h * scale) + "px";
+}
+
+// =========================
+// GERENCIAMENTO DE JOGADORES
+// =========================
+
+const gerenciador = document.createElement("div");
+
+gerenciador.id = "gerenciador-jogadores";
+
+Object.assign(gerenciador.style, {
+
+    position: "fixed",
+    inset: "0",
+    zIndex: "9999",
+    background: "rgba(0,0,0,.75)",
+    display: "none",
+    alignItems: "center",
+    justifyContent: "center",
+    padding: "16px",
+    boxSizing: "border-box",
+    fontFamily: "Arial, sans-serif"
+});
+
+document.body.appendChild(gerenciador);
+
+function fecharGerenciador() {
+
+    gerenciando = false;
+
+    gerenciador.style.display = "none";
+    gerenciador.innerHTML = "";
+
+    atualizarSeletor();
+    menuDirty = true;
+}
+
+function excluirJogador(nomeJogador) {
+
+    const jogador = encontrarJogador(nomeJogador);
+
+    if (!jogador) return;
+
+    const confirmar = window.confirm(
+        "Deseja excluir o jogador " +
+        jogador.nome +
+        "?\n\nO nome e o recorde de " +
+        jogador.recorde +
+        " pontos serão apagados permanentemente."
+    );
+
+    if (!confirmar) return;
+
+    saved.jogadores = saved.jogadores.filter(
+        item => item !== jogador
+    );
+
+    if (name.toLowerCase() === jogador.nome.toLowerCase()) {
+
+        name = "";
+        input.value = "";
+    }
+
+    if (
+        saved.ultimo_nome.toLowerCase() ===
+        jogador.nome.toLowerCase()
+    ) {
+        saved.ultimo_nome = "";
+    }
+
+    atualizarRecordista();
+
+    if (!name && saved.jogadores.length) {
+
+        const proximo = [...saved.jogadores].sort(
+            (a, b) => b.recorde - a.recorde
+        )[0];
+
+        name = proximo.nome;
+        input.value = name;
+        saved.ultimo_nome = name;
+    }
+
+    save();
+
+    abrirGerenciador();
+    menuDirty = true;
+}
+
+function renomearJogador(nomeJogador) {
+
+    const jogador = encontrarJogador(nomeJogador);
+
+    if (!jogador) return;
+
+    const novoNome = window.prompt(
+        "Digite o novo nome do jogador:",
+        jogador.nome
+    );
+
+    if (novoNome === null) return;
+
+    const nomeLimpo = novoNome.trim().slice(0, 20);
+
+    if (!nomeLimpo) return;
+
+    const existente = encontrarJogador(nomeLimpo);
+
+    if (existente && existente !== jogador) {
+
+        window.alert(
+            "Já existe um jogador com esse nome."
+        );
+
+        return;
+    }
+
+    const nomeAntigo = jogador.nome;
+
+    jogador.nome = nomeLimpo;
+
+    if (
+        name.toLowerCase() === nomeAntigo.toLowerCase()
+    ) {
+
+        name = nomeLimpo;
+        input.value = name;
+    }
+
+    if (
+        saved.ultimo_nome.toLowerCase() ===
+        nomeAntigo.toLowerCase()
+    ) {
+        saved.ultimo_nome = nomeLimpo;
+    }
+
+    atualizarRecordista();
+    save();
+
+    abrirGerenciador();
+    menuDirty = true;
+}
+
+function abrirGerenciador() {
+
+    gerenciando = true;
+
+    seletor.style.display = "none";
+    input.style.display = "none";
+
+    gerenciador.innerHTML = "";
+    gerenciador.style.display = "flex";
+
+    const painel = document.createElement("div");
+
+    Object.assign(painel.style, {
+
+        width: "100%",
+        maxWidth: "420px",
+        maxHeight: "80vh",
+        overflowY: "auto",
+        background: blue,
+        border: "3px solid #64beff",
+        borderRadius: "22px",
+        padding: "22px",
+        color: white,
+        boxSizing: "border-box"
+    });
+
+    const titulo = document.createElement("h2");
+
+    titulo.textContent = "Gerenciar jogadores";
+
+    Object.assign(titulo.style, {
+        color: yellow,
+        textAlign: "center",
+        margin: "0 0 18px",
+        fontSize: "24px"
+    });
+
+    painel.appendChild(titulo);
+
+    const ranking = [...saved.jogadores].sort(
+        (a, b) => b.recorde - a.recorde
+    );
+
+    if (!ranking.length) {
+
+        const vazio = document.createElement("p");
+
+        vazio.textContent = "Nenhum jogador cadastrado.";
+        vazio.style.textAlign = "center";
+
+        painel.appendChild(vazio);
+    }
+
+    for (const jogador of ranking) {
+
+        const linha = document.createElement("div");
+
+        Object.assign(linha.style, {
+
+            background: "rgba(255,255,255,.08)",
+            borderRadius: "12px",
+            padding: "12px",
+            marginBottom: "10px"
+        });
+
+        const nomeJogador = document.createElement("strong");
+
+        nomeJogador.textContent = jogador.nome;
+        nomeJogador.style.fontSize = "20px";
+
+        linha.appendChild(nomeJogador);
+
+        const pontos = document.createElement("p");
+
+        pontos.textContent =
+            "Recorde: " + jogador.recorde + " pts";
+
+        pontos.style.margin = "6px 0 12px";
+        pontos.style.color = yellow;
+
+        linha.appendChild(pontos);
+
+        const acoes = document.createElement("div");
+
+        Object.assign(acoes.style, {
+            display: "flex",
+            gap: "8px"
+        });
+
+        const editar = document.createElement("button");
+
+        editar.textContent = "Editar";
+
+        Object.assign(editar.style, {
+
+            flex: "1",
+            background: yellow,
+            color: blue,
+            border: "none",
+            borderRadius: "8px",
+            padding: "10px",
+            fontWeight: "bold",
+            cursor: "pointer"
+        });
+
+        editar.onclick = () => {
+            renomearJogador(jogador.nome);
+        };
+
+        const excluir = document.createElement("button");
+
+        excluir.textContent = "Excluir";
+
+        Object.assign(excluir.style, {
+
+            flex: "1",
+            background: red,
+            color: white,
+            border: "none",
+            borderRadius: "8px",
+            padding: "10px",
+            fontWeight: "bold",
+            cursor: "pointer"
+        });
+
+        excluir.onclick = () => {
+            excluirJogador(jogador.nome);
+        };
+
+        acoes.appendChild(editar);
+        acoes.appendChild(excluir);
+
+        linha.appendChild(acoes);
+        painel.appendChild(linha);
+    }
+
+    const fechar = document.createElement("button");
+
+    fechar.textContent = "VOLTAR";
+
+    Object.assign(fechar.style, {
+
+        width: "100%",
+        marginTop: "10px",
+        background: yellow,
+        color: blue,
+        border: "none",
+        borderRadius: "12px",
+        padding: "14px",
+        fontWeight: "bold",
+        fontSize: "18px",
+        cursor: "pointer"
+    });
+
+    fechar.onclick = fecharGerenciador;
+
+    painel.appendChild(fechar);
+    gerenciador.appendChild(painel);
 }
 
 // =========================
@@ -1062,7 +1371,7 @@ function button(
             label,
             x + w / 2,
             y + h / 2 + 1 + offset,
-            29,
+            id === "players" ? 19 : 29,
             blue
         );
     }
@@ -1460,8 +1769,6 @@ function drawMenu(t) {
             25
         );
 
-        // Seta do seletor de jogadores.
-
         text(
             "▼",
             c + 143, 415,
@@ -1480,22 +1787,29 @@ function drawMenu(t) {
         mobile
             ? "Toque na tela para voar"
             : "Clique em JOGAR ou pressione ESPAÇO",
-        c, 554,
-        20, white, true
+        c, 545,
+        19, white, true
     );
 
-    panel(c - 200, 590, 400, 95);
+    button(
+        "players",
+        "GERENCIAR JOGADORES",
+        c - 140, 565,
+        280, 32
+    );
+
+    panel(c - 200, 610, 400, 75);
 
     text(
         "RECORDISTA",
-        c, 615,
-        24, yellow
+        c, 628,
+        22, yellow
     );
 
     text(
         `${saved.campeao} - ${saved.recorde} pts`,
-        c, 655,
-        30
+        c, 660,
+        27
     );
 }
 
@@ -1710,7 +2024,7 @@ canvas.addEventListener("pointerdown", e => {
 
     e.preventDefault();
 
-    if (!e.isPrimary) return;
+    if (!e.isPrimary || gerenciando) return;
 
     unlock();
 
@@ -1741,6 +2055,12 @@ canvas.addEventListener("pointerdown", e => {
         }
 
         save();
+        return;
+    }
+
+    if (id === "players" && state === "menu") {
+
+        abrirGerenciador();
         return;
     }
 
@@ -1782,6 +2102,15 @@ canvas.addEventListener("pointerdown", e => {
 // =========================
 
 window.addEventListener("keydown", e => {
+
+    if (gerenciando) {
+
+        if (e.key === "Escape") {
+            fecharGerenciador();
+        }
+
+        return;
+    }
 
     if (document.activeElement === seletor) {
         return;
