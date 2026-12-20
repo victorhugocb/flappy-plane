@@ -78,14 +78,11 @@ try {
 } catch {}
 
 function save() {
-
     try {
-
         localStorage.setItem(
             "flappyPlane",
             JSON.stringify(saved)
         );
-
     } catch {}
 }
 
@@ -209,6 +206,7 @@ function salvarPontuacao(pontos) {
 name = saved.ultimo_nome || "";
 
 if (name && !encontrarJogador(name)) {
+
     name = "";
     saved.ultimo_nome = "";
 }
@@ -238,8 +236,11 @@ input.addEventListener("blur", () => {
         const jogador = encontrarJogador(name);
 
         if (jogador) {
+
             name = jogador.nome;
+
         } else {
+
             name = saved.ultimo_nome || "";
         }
 
@@ -263,18 +264,6 @@ seletor.setAttribute(
     "aria-label",
     "Selecionar jogador"
 );
-
-Object.assign(seletor.style, {
-
-    position: "absolute",
-    opacity: "0",
-    cursor: "pointer",
-    zIndex: "10",
-    border: "none",
-    fontSize: "16px",
-    background: "transparent",
-    display: "none"
-});
 
 input.parentElement.appendChild(seletor);
 
@@ -401,26 +390,13 @@ function posicionarSeletor() {
 }
 
 // =========================
-// GERENCIAMENTO DE JOGADORES
+// GERENCIAMENTO
+// DE JOGADORES
 // =========================
 
 const gerenciador = document.createElement("div");
 
 gerenciador.id = "gerenciador-jogadores";
-
-Object.assign(gerenciador.style, {
-
-    position: "fixed",
-    inset: "0",
-    zIndex: "9999",
-    background: "rgba(0,0,0,.75)",
-    display: "none",
-    alignItems: "center",
-    justifyContent: "center",
-    padding: "16px",
-    boxSizing: "border-box",
-    fontFamily: "Arial, sans-serif"
-});
 
 document.body.appendChild(gerenciador);
 
@@ -431,9 +407,15 @@ function fecharGerenciador() {
     gerenciador.style.display = "none";
     gerenciador.innerHTML = "";
 
+    pressed = "";
+
     atualizarSeletor();
     menuDirty = true;
 }
+
+// =========================
+// EXCLUIR JOGADOR
+// =========================
 
 function excluirJogador(nomeJogador) {
 
@@ -455,7 +437,10 @@ function excluirJogador(nomeJogador) {
         item => item !== jogador
     );
 
-    if (name.toLowerCase() === jogador.nome.toLowerCase()) {
+    if (
+        name.toLowerCase() ===
+        jogador.nome.toLowerCase()
+    ) {
 
         name = "";
         input.value = "";
@@ -465,6 +450,7 @@ function excluirJogador(nomeJogador) {
         saved.ultimo_nome.toLowerCase() ===
         jogador.nome.toLowerCase()
     ) {
+
         saved.ultimo_nome = "";
     }
 
@@ -484,8 +470,13 @@ function excluirJogador(nomeJogador) {
     save();
 
     abrirGerenciador();
+
     menuDirty = true;
 }
+
+// =========================
+// EDITAR JOGADOR
+// =========================
 
 function renomearJogador(nomeJogador) {
 
@@ -520,7 +511,8 @@ function renomearJogador(nomeJogador) {
     jogador.nome = nomeLimpo;
 
     if (
-        name.toLowerCase() === nomeAntigo.toLowerCase()
+        name.toLowerCase() ===
+        nomeAntigo.toLowerCase()
     ) {
 
         name = nomeLimpo;
@@ -531,15 +523,22 @@ function renomearJogador(nomeJogador) {
         saved.ultimo_nome.toLowerCase() ===
         nomeAntigo.toLowerCase()
     ) {
+
         saved.ultimo_nome = nomeLimpo;
     }
 
     atualizarRecordista();
+
     save();
 
     abrirGerenciador();
+
     menuDirty = true;
 }
+
+// =========================
+// PAINEL DE JOGADORES
+// =========================
 
 function abrirGerenciador() {
 
@@ -553,30 +552,11 @@ function abrirGerenciador() {
 
     const painel = document.createElement("div");
 
-    Object.assign(painel.style, {
-
-        width: "100%",
-        maxWidth: "420px",
-        maxHeight: "80vh",
-        overflowY: "auto",
-        background: blue,
-        border: "3px solid #64beff",
-        borderRadius: "22px",
-        padding: "22px",
-        color: white,
-        boxSizing: "border-box"
-    });
+    painel.className = "painel-jogadores";
 
     const titulo = document.createElement("h2");
 
     titulo.textContent = "Gerenciar jogadores";
-
-    Object.assign(titulo.style, {
-        color: yellow,
-        textAlign: "center",
-        margin: "0 0 18px",
-        fontSize: "24px"
-    });
 
     painel.appendChild(titulo);
 
@@ -598,18 +578,11 @@ function abrirGerenciador() {
 
         const linha = document.createElement("div");
 
-        Object.assign(linha.style, {
-
-            background: "rgba(255,255,255,.08)",
-            borderRadius: "12px",
-            padding: "12px",
-            marginBottom: "10px"
-        });
+        linha.className = "jogador-item";
 
         const nomeJogador = document.createElement("strong");
 
         nomeJogador.textContent = jogador.nome;
-        nomeJogador.style.fontSize = "20px";
 
         linha.appendChild(nomeJogador);
 
@@ -618,33 +591,16 @@ function abrirGerenciador() {
         pontos.textContent =
             "Recorde: " + jogador.recorde + " pts";
 
-        pontos.style.margin = "6px 0 12px";
-        pontos.style.color = yellow;
-
         linha.appendChild(pontos);
 
         const acoes = document.createElement("div");
 
-        Object.assign(acoes.style, {
-            display: "flex",
-            gap: "8px"
-        });
+        acoes.className = "jogador-acoes";
 
         const editar = document.createElement("button");
 
         editar.textContent = "Editar";
-
-        Object.assign(editar.style, {
-
-            flex: "1",
-            background: yellow,
-            color: blue,
-            border: "none",
-            borderRadius: "8px",
-            padding: "10px",
-            fontWeight: "bold",
-            cursor: "pointer"
-        });
+        editar.className = "btn-editar";
 
         editar.onclick = () => {
             renomearJogador(jogador.nome);
@@ -653,18 +609,7 @@ function abrirGerenciador() {
         const excluir = document.createElement("button");
 
         excluir.textContent = "Excluir";
-
-        Object.assign(excluir.style, {
-
-            flex: "1",
-            background: red,
-            color: white,
-            border: "none",
-            borderRadius: "8px",
-            padding: "10px",
-            fontWeight: "bold",
-            cursor: "pointer"
-        });
+        excluir.className = "btn-excluir";
 
         excluir.onclick = () => {
             excluirJogador(jogador.nome);
@@ -674,30 +619,19 @@ function abrirGerenciador() {
         acoes.appendChild(excluir);
 
         linha.appendChild(acoes);
+
         painel.appendChild(linha);
     }
 
     const fechar = document.createElement("button");
 
     fechar.textContent = "VOLTAR";
-
-    Object.assign(fechar.style, {
-
-        width: "100%",
-        marginTop: "10px",
-        background: yellow,
-        color: blue,
-        border: "none",
-        borderRadius: "12px",
-        padding: "14px",
-        fontWeight: "bold",
-        fontSize: "18px",
-        cursor: "pointer"
-    });
+    fechar.className = "btn-voltar";
 
     fechar.onclick = fecharGerenciador;
 
     painel.appendChild(fechar);
+
     gerenciador.appendChild(painel);
 }
 
@@ -759,6 +693,7 @@ for (const n of [
     };
 
     imgs[n] = img;
+
     img.src = "imagens/" + n + ".png";
 }
 
@@ -1452,7 +1387,7 @@ function drawExplosion() {
 }
 
 // =========================
-// JOGABILIDADE
+// JOGABILIDADE ORIGINAL
 // =========================
 
 function cloud() {
@@ -1580,7 +1515,7 @@ function pause() {
 }
 
 // =========================
-// FÍSICA
+// FÍSICA ORIGINAL
 // =========================
 
 function update() {
@@ -1791,11 +1726,13 @@ function drawMenu(t) {
         19, white, true
     );
 
+    // Botão de gerenciamento de jogadores.
+
     button(
         "players",
         "GERENCIAR JOGADORES",
-        c - 140, 565,
-        280, 32
+        c - 165, 565,
+        330, 36
     );
 
     panel(c - 200, 610, 400, 75);
