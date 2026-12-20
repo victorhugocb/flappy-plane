@@ -1477,3 +1477,46 @@ function frame(t) {
 }
 
 requestAnimationFrame(frame);
+// =========================
+// OTIMIZAÇÃO GRÁFICA MOBILE
+// =========================
+
+if (mobile) {
+    const graphicCache = new Map();
+    const originalImage = image;
+
+    image = function(n, x, y, w, h) {
+        const img = imgs[n];
+
+        if (!img || !img.complete || !img.naturalWidth) {
+            return;
+        }
+
+        const key = `${n}_${w}_${h}`;
+
+        let cached = graphicCache.get(key);
+
+        if (!cached) {
+            cached = document.createElement("canvas");
+
+            cached.width = Math.max(1, Math.round(w));
+            cached.height = Math.max(1, Math.round(h));
+
+            const cacheCtx = cached.getContext("2d");
+
+            cacheCtx.imageSmoothingEnabled = true;
+
+            cacheCtx.drawImage(
+                img,
+                0,
+                0,
+                cached.width,
+                cached.height
+            );
+
+            graphicCache.set(key, cached);
+        }
+
+        ctx.drawImage(cached, x, y, w, h);
+    };
+}
